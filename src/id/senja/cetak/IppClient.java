@@ -159,10 +159,24 @@ public class IppClient {
             String msg = attrs.getOrDefault("printer-state-message", "").trim();
             boolean accepting = !"0".equals(attrs.getOrDefault("printer-is-accepting-jobs", "1"));
             if (state == 5 || reasons.contains("offline") || reasons.contains("paused")) {
-                String detail = !msg.isEmpty() ? msg
-                        : reasons.replace("-report", "").replace('-', ' ');
-                return new Result(false, "Printer offline/berhenti"
-                        + (detail.isEmpty() ? "" : ": " + detail));
+                // Translate the server's raw state message into a friendly,
+                // generic one (it often embeds the printer model name).
+                String lower = (msg + " " + reasons).toLowerCase();
+                String detail;
+                if (lower.contains("not found") || lower.contains("offline")
+                        || lower.contains("not responding") || lower.contains("unreachable"))
+                    detail = "printer tidak ditemukan, mungkin mati atau belum tersambung";
+                else if (lower.contains("paused"))
+                    detail = "antrean dijeda";
+                else if (lower.contains("paper"))
+                    detail = "cek kertas printer";
+                else if (lower.contains("cover") || lower.contains("door"))
+                    detail = "penutup printer terbuka";
+                else if (lower.contains("jam"))
+                    detail = "kertas macet";
+                else
+                    detail = "cek printer dan antreannya";
+                return new Result(false, "Printer offline/berhenti: " + detail);
             }
             if (!accepting) return new Result(false, "Printer tidak menerima job saat ini");
             if (state == 4) return new Result(true, "Printer sedang mencetak");
