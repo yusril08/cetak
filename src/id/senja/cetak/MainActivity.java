@@ -48,7 +48,10 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
 
     private static final String PREFS = "cetak";
-    private static final int BLUE = 0xFF1565C0;
+    private static final int BLUE = 0xFF5B5BD6;
+    private static final int INK = 0xFF171A2E;
+    private static final int BG = 0xFFF4F5FA;
+    private static final int MUTED = 0xFF6B7280;
 
     private TextView statusView;
     private Button printButton;
@@ -95,28 +98,72 @@ public class MainActivity extends Activity {
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
+    private android.graphics.drawable.GradientDrawable rounded(int color, float radiusDp) {
+        android.graphics.drawable.GradientDrawable d =
+                new android.graphics.drawable.GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp((int) radiusDp));
+        return d;
+    }
+
+    private android.graphics.drawable.GradientDrawable gradient(float radiusDp) {
+        android.graphics.drawable.GradientDrawable d =
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        new int[]{0xFF5B5BD6, 0xFF8B5CF6});
+        d.setCornerRadius(dp((int) radiusDp));
+        return d;
+    }
+
     private TextView label(String text, float size, int color) {
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextSize(size);
-        t.setTextColor(color);
+        t.setTextColor(color == Color.BLACK ? INK : color);
+        t.setLineSpacing(0, 1.15f);
+        if (size >= 16) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         return t;
     }
 
     private Button button(String text, boolean primary) {
         Button b = new Button(this);
         b.setText(text);
+        b.setTextSize(15);
         b.setAllCaps(false);
-        b.setTextSize(16);
-        if (primary) {
-            b.setBackgroundColor(BLUE);
-            b.setTextColor(Color.WHITE);
-        }
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setStateListAnimator(null);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
-        lp.topMargin = dp(8);
+        lp.topMargin = dp(10);
         b.setLayoutParams(lp);
+        if (primary) {
+            b.setTextColor(Color.WHITE);
+            b.setBackground(gradient(16));
+            b.setElevation(dp(4));
+        } else {
+            b.setTextColor(INK);
+            android.graphics.drawable.GradientDrawable d = rounded(Color.WHITE, 16);
+            d.setStroke(dp(1), 0xFFE3E5F0);
+            b.setBackground(d);
+        }
         return b;
+    }
+
+    private void styleInputs(View v) {
+        if (v instanceof EditText) {
+            EditText e = (EditText) v;
+            e.setBackground(rounded(0xFFF0F1F8, 14));
+            e.setPadding(dp(14), dp(12), dp(14), dp(12));
+            e.setTextColor(INK);
+            e.setHintTextColor(0xFF9AA0B4);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(6);
+            e.setLayoutParams(lp);
+        } else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) styleInputs(g.getChildAt(i));
+        }
     }
 
     private LinearLayout contentBox;
@@ -124,13 +171,13 @@ public class MainActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(BG);
 
         // Header
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setBackgroundColor(BLUE);
+        header.setBackground(gradient(0));
         header.setPadding(dp(16), dp(12), dp(16), dp(12));
         TextView title = label("🖨  Cetak", 20, Color.WHITE);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -153,7 +200,12 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
 
         statusView = label("", 14, 0xFF37474F);
-        statusView.setPadding(dp(16), dp(10), dp(16), dp(4));
+        statusView.setBackground(rounded(Color.WHITE, 14));
+        statusView.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        statusLp.setMargins(dp(16), dp(12), dp(16), dp(4));
+        statusView.setLayoutParams(statusLp);
         root.addView(statusView);
 
         contentBox = new LinearLayout(this);
@@ -165,6 +217,7 @@ public class MainActivity extends Activity {
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(16), dp(4), dp(16), dp(16));
         printButton = button("🖨  Cetak", true);
+        printButton.setTextSize(17);
         printButton.setOnClickListener(v -> showDestinationMenu());
         bottom.addView(printButton);
         root.addView(bottom);
@@ -177,8 +230,9 @@ public class MainActivity extends Activity {
         b.setText(text);
         b.setTextSize(18);
         b.setTextColor(Color.WHITE);
-        b.setBackgroundColor(0xFF0D47A1);
-        b.setMinWidth(dp(40));
+        b.setBackground(rounded(0x33FFFFFF, 12));
+        b.setMinWidth(dp(44));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(42)));
         b.setPadding(0, 0, 0, 0);
         return b;
     }
@@ -223,7 +277,7 @@ public class MainActivity extends Activity {
         });
         box.addView(open);
 
-        TextView printerLabel = label("Printer online (IPP/CUPS)", 17, Color.BLACK);
+        TextView printerLabel = label("Printer lokal (IPP/CUPS)", 17, Color.BLACK);
         printerLabel.setPadding(0, dp(20), 0, dp(4));
         box.addView(printerLabel);
         TextView printerHint = label("Isi alamat printer jaringanmu, atau cari otomatis. "
@@ -291,6 +345,7 @@ public class MainActivity extends Activity {
         saveOnline.setOnClickListener(v -> { savePrinterSettings(); toast("Printer online tersimpan"); });
         box.addView(saveOnline);
 
+        styleInputs(box);
         scroll.addView(box);
         contentBox.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -353,6 +408,7 @@ public class MainActivity extends Activity {
             lp.bottomMargin = dp(12);
             box.addView(iv, lp);
         }
+        styleInputs(box);
         scroll.addView(box);
         contentBox.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -611,29 +667,64 @@ public class MainActivity extends Activity {
 
     private void showDestinationMenu() {
         if (busy) return;
-        String online = onlineHost().isEmpty()
-                ? "🌐 Printer online — belum diatur"
-                : "🌐 Printer online — " + onlineQueue() + " @ " + onlineHost();
-        String[] items = {
-                "🖨 Printer lokal — " + printerQueue() + " @ " + printerHost(),
-                online,
-                "📄 Simpan PDF",
-                "📤 Bagikan PDF",
+        String[][] rows = {
+                {"🖨", "Printer lokal", printerQueue() + " @ " + printerHost()},
+                {"🌐", "Printer online", onlineHost().isEmpty()
+                        ? "Belum diatur — ketuk untuk isi alamat"
+                        : onlineQueue() + " @ " + onlineHost()},
+                {"📄", "Simpan PDF", "Ke folder Download/Cetak"},
+                {"📤", "Bagikan PDF", "Kirim ke aplikasi lain"},
         };
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Cetak ke mana?")
-                .setItems(items, (dialog, which) -> {
-                    switch (which) {
-                        case 0: startJob(Dest.LOCAL); break;
-                        case 1:
-                            if (onlineHost().isEmpty()) promptOnlineAddress();
-                            else startJob(Dest.ONLINE);
-                            break;
-                        case 2: startJob(Dest.SAVE); break;
-                        case 3: startJob(Dest.SHARE); break;
-                    }
-                })
-                .show();
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(20), dp(20), dp(20), dp(12));
+        sheet.setBackground(rounded(Color.WHITE, 24));
+        TextView title = label("Cetak ke mana?", 19, INK);
+        title.setPadding(dp(4), 0, 0, dp(12));
+        sheet.addView(title);
+        final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
+        for (int i = 0; i < rows.length; i++) {
+            final int which = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(12), dp(14), dp(12));
+            row.setBackground(rounded(0xFFF4F5FA, 16));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(10);
+            row.setLayoutParams(rowLp);
+            TextView icon = label(rows[i][0], 22, INK);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(rounded(Color.WHITE, 14));
+            row.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setPadding(dp(14), 0, 0, 0);
+            texts.addView(label(rows[i][1], 16, INK));
+            texts.addView(label(rows[i][2], 13, MUTED));
+            row.addView(texts);
+            row.setOnClickListener(v -> {
+                if (holder[0] != null) holder[0].dismiss();
+                switch (which) {
+                    case 0: startJob(Dest.LOCAL); break;
+                    case 1:
+                        if (onlineHost().isEmpty()) promptOnlineAddress();
+                        else startJob(Dest.ONLINE);
+                        break;
+                    case 2: startJob(Dest.SAVE); break;
+                    case 3: startJob(Dest.SHARE); break;
+                }
+            });
+            sheet.addView(row);
+        }
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setView(sheet).create();
+        holder[0] = dialog;
+        if (dialog.getWindow() != null)
+            dialog.getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        dialog.show();
     }
 
     private void promptOnlineAddress() {
