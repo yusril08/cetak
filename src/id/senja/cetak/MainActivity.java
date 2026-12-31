@@ -281,20 +281,22 @@ public class MainActivity extends Activity {
         printerLabel.setPadding(0, dp(20), 0, dp(4));
         box.addView(printerLabel);
         TextView printerHint = label("Isi alamat printer jaringanmu, atau cari otomatis. "
-                + "Contoh antrean CUPS: Epson-L3210. Printer Wi-Fi umumnya antrean ipp/print. "
-                + "Bisa juga tempel alamat lengkap ipp://192.168.1.21:631/printers/Epson-L3210 "
+                + "Contoh antrean CUPS: Nama-Printer. Printer Wi-Fi umumnya antrean ipp/print. "
+                + "Bisa juga tempel alamat lengkap ipp://192.168.1.50:631/printers/Nama-Printer "
                 + "di kolom alamat.", 13, 0xFF607D8B);
         box.addView(printerHint);
 
         box.addView(fieldLabel("Alamat IP / hostname printer"));
         hostInput = new EditText(this);
         hostInput.setText(printerHost());
+        hostInput.setHint("192.168.1.50");
         hostInput.setSingleLine(true);
         box.addView(hostInput);
 
         box.addView(fieldLabel("Nama antrean / path IPP"));
         queueInput = new EditText(this);
         queueInput.setText(printerQueue());
+        queueInput.setHint("ipp/print");
         queueInput.setSingleLine(true);
         box.addView(queueInput);
 
@@ -508,11 +510,11 @@ public class MainActivity extends Activity {
     }
 
     private String printerHost() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("host", "192.168.1.21");
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("host", "");
     }
 
     private String printerQueue() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("queue", "Epson-L3210");
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("queue", "ipp/print");
     }
 
     private int printerPort() {
@@ -656,6 +658,11 @@ public class MainActivity extends Activity {
     }
 
     private void checkPrinter() {
+        if (printerHost().isEmpty()) {
+            setStatus("🖨 Printer lokal belum diatur — isi alamatnya di bawah "
+                    + "atau cari printer di jaringan Wi-Fi.");
+            return;
+        }
         setStatus("Mengecek printer…");
         new Thread(() -> {
             IppClient.Result r = ipp().checkPrinter();
@@ -668,7 +675,9 @@ public class MainActivity extends Activity {
     private void showDestinationMenu() {
         if (busy) return;
         String[][] rows = {
-                {"🖨", "Printer lokal", printerQueue() + " @ " + printerHost()},
+                {"🖨", "Printer lokal", printerHost().isEmpty()
+                        ? "Belum diatur — ketuk untuk isi alamat"
+                        : printerQueue() + " @ " + printerHost()},
                 {"🌐", "Printer online", onlineHost().isEmpty()
                         ? "Belum diatur — ketuk untuk isi alamat"
                         : onlineQueue() + " @ " + onlineHost()},
@@ -707,9 +716,12 @@ public class MainActivity extends Activity {
             row.setOnClickListener(v -> {
                 if (holder[0] != null) holder[0].dismiss();
                 switch (which) {
-                    case 0: startJob(Dest.LOCAL); break;
+                    case 0:
+                        if (printerHost().isEmpty()) promptAddress(Dest.LOCAL);
+                        else startJob(Dest.LOCAL);
+                        break;
                     case 1:
-                        if (onlineHost().isEmpty()) promptOnlineAddress();
+                        if (onlineHost().isEmpty()) promptAddress(Dest.ONLINE);
                         else startJob(Dest.ONLINE);
                         break;
                     case 2: startJob(Dest.SAVE); break;
@@ -727,9 +739,10 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void promptOnlineAddress() {
+    private void promptAddress(final Dest dest) {
         EditText input = new EditText(this);
-        input.setHint("ipps://printer.contoh.com/ipp/print");
+        input.setHint(dest == Dest.ONLINE ? "ipps://printer.contoh.com/ipp/print"
+                : "ipp://192.168.1.50:631/ipp/print");
         input.setSingleLine(true);
         int pad = dp(20);
         LinearLayout wrap = new LinearLayout(this);
@@ -737,8 +750,8 @@ public class MainActivity extends Activity {
         wrap.addView(input, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Alamat printer online")
-                .setMessage("Tempel alamat IPP printer online-nya. Pengaturan lengkap ada di halaman utama.")
+                .setTitle(dest == Dest.ONLINE ? "Alamat printer online" : "Alamat printer lokal")
+                .setMessage("Tempel alamat IPP printernya. Pengaturan lengkap ada di halaman utama.")
                 .setView(wrap)
                 .setPositiveButton("Simpan & cetak", (d, w) -> {
                     String addr = input.getText().toString().trim();
@@ -750,10 +763,16 @@ public class MainActivity extends Activity {
                     int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 631);
                     String queue = u.getPath() != null && u.getPath().length() > 1
                             ? u.getPath().substring(1) : "ipp/print";
-                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                            .putString("online_host", host).putString("online_queue", queue)
-                            .putInt("online_port", port).putBoolean("online_tls", tls).apply();
-                    startJob(Dest.ONLINE);
+                    SharedPreferences.Editor ed = getSharedPreferences(PREFS, MODE_PRIVATE).edit();
+                    if (dest == Dest.ONLINE) {
+                        ed.putString("online_host", host).putString("online_queue", queue)
+                          .putInt("online_port", port).putBoolean("online_tls", tls);
+                    } else {
+                        ed.putString("host", host).putString("queue", queue)
+                          .putInt("port", port);
+                    }
+                    ed.apply();
+                    startJob(dest);
                 })
                 .setNegativeButton("Batal", null)
                 .show();

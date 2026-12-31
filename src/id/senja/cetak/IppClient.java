@@ -20,7 +20,7 @@ public class IppClient {
     }
 
     private final String host;
-    private final String path;   // e.g. printers/Epson-L3210 or ipp/print
+    private final String path;   // e.g. printers/Nama-Printer or ipp/print
     private final int port;
     private final boolean tls;
 
@@ -63,7 +63,7 @@ public class IppClient {
         attr(out, 0x47, "attributes-charset", "utf-8");
         attr(out, 0x48, "attributes-natural-language", "id");
         attr(out, 0x45, "printer-uri", (tls ? "ipps://" : "ipp://") + host + ":" + port + "/" + path);
-        attr(out, 0x42, "requesting-user-name", "Muhammad");
+        attr(out, 0x42, "requesting-user-name", "Cetak");
         return out.toByteArray();
     }
 
@@ -139,7 +139,7 @@ public class IppClient {
 
     /** Get-Printer-Attributes; reports the real printer state, not just reachability.
      *  A CUPS queue answers even when the physical printer is off, with
-     *  printer-state=stopped and a state message like "Epson L3210 not found". */
+     *  printer-state=stopped and a state message like "Printer not found". */
     public Result checkPrinter() {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
