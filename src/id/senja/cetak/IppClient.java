@@ -15,6 +15,7 @@ public class IppClient {
     public static class Result {
         public boolean ok;
         public String message;
+        byte[] body;
         Result(boolean ok, String message) { this.ok = ok; this.message = message; }
     }
 
@@ -102,7 +103,11 @@ public class IppClient {
             if (http != 200) return new Result(false, "Printer menolak (HTTP " + http + ")");
             if (body.length < 4) return new Result(false, "Respons printer kosong");
             int status = ((body[2] & 0xff) << 8) | (body[3] & 0xff);
-            if (status <= 0x00ff) return new Result(true, "OK");
+            if (status <= 0x00ff) {
+                Result ok = new Result(true, "OK");
+                ok.body = body;
+                return ok;
+            }
             return new Result(false, "IPP error 0x" + Integer.toHexString(status));
         } catch (Exception e) {
             String m = e.getMessage();
@@ -132,19 +137,72 @@ public class IppClient {
         }
     }
 
-    /** Get-Printer-Attributes, used as a reachability/status check. */
+    /** Get-Printer-Attributes; reports the real printer state, not just reachability.
+     *  A CUPS queue answers even when the physical printer is off, with
+     *  printer-state=stopped and a state message like "Epson L3210 not found". */
     public Result checkPrinter() {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             out.write(header(0x000B));
             attr(out, 0x44, "requested-attributes", "printer-state");
+            attr(out, 0x44, "", "printer-state-reasons");
+            attr(out, 0x44, "", "printer-state-message");
             attr(out, 0x44, "", "printer-is-accepting-jobs");
             out.write(0x03);
             Result r = post(out.toByteArray(), null);
-            if (r.ok) r.message = "Printer siap";
-            return r;
+            if (!r.ok || r.body == null) return r;
+            java.util.Map<String, String> attrs = parseAttributes(r.body);
+            int state = -1;
+            try { state = Integer.parseInt(attrs.getOrDefault("printer-state", "-1")); }
+            catch (Exception ignored) {}
+            String reasons = attrs.getOrDefault("printer-state-reasons", "");
+            String msg = attrs.getOrDefault("printer-state-message", "").trim();
+            boolean accepting = !"0".equals(attrs.getOrDefault("printer-is-accepting-jobs", "1"));
+            if (state == 5 || reasons.contains("offline") || reasons.contains("paused")) {
+                String detail = !msg.isEmpty() ? msg
+                        : reasons.replace("-report", "").replace('-', ' ');
+                return new Result(false, "Printer offline/berhenti"
+                        + (detail.isEmpty() ? "" : ": " + detail));
+            }
+            if (!accepting) return new Result(false, "Printer tidak menerima job saat ini");
+            if (state == 4) return new Result(true, "Printer sedang mencetak");
+            return new Result(true, "Printer siap");
         } catch (Exception e) {
             return new Result(false, String.valueOf(e.getMessage()));
         }
+    }
+
+    private static java.util.Map<String, String> parseAttributes(byte[] body) {
+        java.util.Map<String, String> map = new java.util.HashMap<>();
+        int i = 8; // version(2) status(2) request-id(4)
+        String currentName = null;
+        while (i < body.length) {
+            int tag = body[i++] & 0xff;
+            if (tag == 0x03) break;                 // end of attributes
+            if (tag <= 0x0f) continue;              // delimiter tag
+            if (i + 2 > body.length) break;
+            int nameLen = ((body[i] & 0xff) << 8) | (body[i + 1] & 0xff); i += 2;
+            if (i + nameLen + 2 > body.length) break;
+            if (nameLen > 0) currentName = new String(body, i, nameLen, StandardCharsets.UTF_8);
+            i += nameLen;
+            int valLen = ((body[i] & 0xff) << 8) | (body[i + 1] & 0xff); i += 2;
+            if (i + valLen > body.length) break;
+            String value;
+            if ((tag == 0x21 || tag == 0x23) && valLen == 4) {       // integer / enum
+                int v = ((body[i] & 0xff) << 24) | ((body[i + 1] & 0xff) << 16)
+                        | ((body[i + 2] & 0xff) << 8) | (body[i + 3] & 0xff);
+                value = String.valueOf(v);
+            } else if (tag == 0x22 && valLen == 1) {                  // boolean
+                value = String.valueOf(body[i] & 0xff);
+            } else {
+                value = new String(body, i, valLen, StandardCharsets.UTF_8);
+            }
+            i += valLen;
+            if (currentName != null) {
+                String prev = map.get(currentName);
+                map.put(currentName, prev == null ? value : prev + "," + value);
+            }
+        }
+        return map;
     }
 }
