@@ -52,13 +52,15 @@ public class MainActivity extends Activity {
 
     private TextView statusView;
     private Button printButton;
-    private Button saveButton;
     private ProgressBar progress;
     private WebView webView;
     private EditText urlInput;
     private EditText hostInput;
     private EditText queueInput;
     private EditText portInput;
+    private EditText onlineHostInput;
+    private EditText onlineQueueInput;
+    private EditText onlinePortInput;
     private LinearLayout discoveryBox;
     private android.net.nsd.NsdManager nsdManager;
     private android.net.nsd.NsdManager.DiscoveryListener discoveryListener;
@@ -66,6 +68,7 @@ public class MainActivity extends Activity {
     private int copies = 1;
 
     private enum Mode { HOME, WEB, IMAGE, PDF, TEXT }
+    private enum Dest { LOCAL, ONLINE, SAVE, SHARE }
     private Mode mode = Mode.HOME;
     private String jobName = "Cetak";
     private List<Uri> imageUris = new ArrayList<>();
@@ -161,22 +164,9 @@ public class MainActivity extends Activity {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setPadding(dp(16), dp(4), dp(16), dp(16));
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        saveButton = button("Simpan PDF", false);
-        saveButton.setOnClickListener(v -> onSaveClicked());
-        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(0, dp(52), 1);
-        saveLp.topMargin = dp(8);
-        saveLp.rightMargin = dp(8);
-        saveButton.setLayoutParams(saveLp);
-        printButton = button("Cetak ke Printer", true);
-        printButton.setOnClickListener(v -> onPrintClicked());
-        LinearLayout.LayoutParams printLp = new LinearLayout.LayoutParams(0, dp(52), 1.4f);
-        printLp.topMargin = dp(8);
-        printButton.setLayoutParams(printLp);
-        actionRow.addView(saveButton);
-        actionRow.addView(printButton);
-        bottom.addView(actionRow);
+        printButton = button("🖨  Cetak", true);
+        printButton.setOnClickListener(v -> showDestinationMenu());
+        bottom.addView(printButton);
         root.addView(bottom);
 
         setContentView(root);
@@ -197,12 +187,10 @@ public class MainActivity extends Activity {
 
     private void setActionsVisibility(int v) {
         if (printButton != null) printButton.setVisibility(v);
-        if (saveButton != null) saveButton.setVisibility(v);
     }
 
     private void setActionsEnabled(boolean e) {
         if (printButton != null) printButton.setEnabled(e);
-        if (saveButton != null) saveButton.setEnabled(e);
     }
 
     private void showHome() {
@@ -274,6 +262,34 @@ public class MainActivity extends Activity {
         discoveryBox = new LinearLayout(this);
         discoveryBox.setOrientation(LinearLayout.VERTICAL);
         box.addView(discoveryBox);
+
+        TextView onlineLabel = label("Printer online", 17, Color.BLACK);
+        onlineLabel.setPadding(0, dp(24), 0, dp(4));
+        box.addView(onlineLabel);
+        box.addView(label("Printer IPP yang bisa diakses lewat internet (misalnya printer "
+                + "kantor/sekolah atau CUPS yang diekspos online). Muncul sebagai pilihan "
+                + "saat menekan tombol Cetak. Kosongkan kalau tidak dipakai.", 13, 0xFF607D8B));
+        box.addView(fieldLabel("Alamat printer online (boleh ipp:// atau ipps://)"));
+        onlineHostInput = new EditText(this);
+        onlineHostInput.setText(onlineHost());
+        onlineHostInput.setHint("printer.contoh.com");
+        onlineHostInput.setSingleLine(true);
+        box.addView(onlineHostInput);
+        box.addView(fieldLabel("Nama antrean / path IPP online"));
+        onlineQueueInput = new EditText(this);
+        onlineQueueInput.setText(onlineQueue());
+        onlineQueueInput.setHint("ipp/print");
+        onlineQueueInput.setSingleLine(true);
+        box.addView(onlineQueueInput);
+        box.addView(fieldLabel("Port online"));
+        onlinePortInput = new EditText(this);
+        onlinePortInput.setText(String.valueOf(onlinePort()));
+        onlinePortInput.setSingleLine(true);
+        onlinePortInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        box.addView(onlinePortInput);
+        Button saveOnline = button("Simpan printer online", false);
+        saveOnline.setOnClickListener(v -> { savePrinterSettings(); toast("Printer online tersimpan"); });
+        box.addView(saveOnline);
 
         scroll.addView(box);
         contentBox.addView(scroll, new LinearLayout.LayoutParams(
@@ -467,11 +483,53 @@ public class MainActivity extends Activity {
             portInput.setText(String.valueOf(port));
         }
         if (queue.isEmpty()) queue = "ipp/print";
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString("host", host).putString("queue", queue).putInt("port", port).apply();
+        SharedPreferences.Editor ed = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString("host", host).putString("queue", queue).putInt("port", port);
+        if (onlineHostInput != null) {
+            String oh = onlineHostInput.getText().toString().trim();
+            String oq = onlineQueueInput.getText().toString().trim();
+            int op = 631;
+            try { op = Integer.parseInt(onlinePortInput.getText().toString().trim()); }
+            catch (Exception ignored) {}
+            boolean tls = false;
+            if (oh.contains("://")) {
+                tls = oh.startsWith("ipps://") || oh.startsWith("https://");
+                try {
+                    Uri u = Uri.parse(oh);
+                    if (u.getHost() != null) oh = u.getHost();
+                    if (u.getPort() > 0) op = u.getPort();
+                    else if (tls) op = 443;
+                    String path = u.getPath();
+                    if (path != null && path.length() > 1) oq = path.substring(1);
+                } catch (Exception ignored) {}
+                onlineHostInput.setText(oh);
+                onlineQueueInput.setText(oq);
+                onlinePortInput.setText(String.valueOf(op));
+            }
+            if (oq.isEmpty()) oq = "ipp/print";
+            ed.putString("online_host", oh).putString("online_queue", oq)
+              .putInt("online_port", op).putBoolean("online_tls", tls);
+        }
+        ed.apply();
     }
 
-    private IppClient ipp() { return new IppClient(printerHost(), printerQueue(), printerPort()); }
+    private String onlineHost() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("online_host", "");
+    }
+    private String onlineQueue() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("online_queue", "ipp/print");
+    }
+    private int onlinePort() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getInt("online_port", 631);
+    }
+    private boolean onlineTls() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("online_tls", false);
+    }
+
+    private IppClient ipp() { return new IppClient(printerHost(), printerQueue(), printerPort(), false); }
+    private IppClient ippOnline() {
+        return new IppClient(onlineHost(), onlineQueue(), onlinePort(), onlineTls());
+    }
 
     private void discoverPrinters() {
         stopDiscovery();
@@ -551,23 +609,79 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void onPrintClicked() { startJob(true); }
-    private void onSaveClicked() { startJob(false); }
+    private void showDestinationMenu() {
+        if (busy) return;
+        String online = onlineHost().isEmpty()
+                ? "🌐 Printer online — belum diatur"
+                : "🌐 Printer online — " + onlineQueue() + " @ " + onlineHost();
+        String[] items = {
+                "🖨 Printer lokal — " + printerQueue() + " @ " + printerHost(),
+                online,
+                "📄 Simpan PDF",
+                "📤 Bagikan PDF",
+        };
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Cetak ke mana?")
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0: startJob(Dest.LOCAL); break;
+                        case 1:
+                            if (onlineHost().isEmpty()) promptOnlineAddress();
+                            else startJob(Dest.ONLINE);
+                            break;
+                        case 2: startJob(Dest.SAVE); break;
+                        case 3: startJob(Dest.SHARE); break;
+                    }
+                })
+                .show();
+    }
 
-    private void startJob(boolean toPrinter) {
+    private void promptOnlineAddress() {
+        EditText input = new EditText(this);
+        input.setHint("ipps://printer.contoh.com/ipp/print");
+        input.setSingleLine(true);
+        int pad = dp(20);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setPadding(pad, dp(8), pad, 0);
+        wrap.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Alamat printer online")
+                .setMessage("Tempel alamat IPP printer online-nya. Pengaturan lengkap ada di halaman utama.")
+                .setView(wrap)
+                .setPositiveButton("Simpan & cetak", (d, w) -> {
+                    String addr = input.getText().toString().trim();
+                    if (addr.isEmpty()) return;
+                    if (!addr.contains("://")) addr = "ipp://" + addr;
+                    boolean tls = addr.startsWith("ipps://") || addr.startsWith("https://");
+                    Uri u = Uri.parse(addr);
+                    String host = u.getHost() != null ? u.getHost() : addr;
+                    int port = u.getPort() > 0 ? u.getPort() : (tls ? 443 : 631);
+                    String queue = u.getPath() != null && u.getPath().length() > 1
+                            ? u.getPath().substring(1) : "ipp/print";
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putString("online_host", host).putString("online_queue", queue)
+                            .putInt("online_port", port).putBoolean("online_tls", tls).apply();
+                    startJob(Dest.ONLINE);
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void startJob(Dest dest) {
         if (busy) return;
         switch (mode) {
-            case WEB: printWeb(toPrinter); break;
-            case IMAGE: runJob(this::imagesToPdf, toPrinter); break;
-            case PDF: runJob(this::copyPdf, toPrinter); break;
-            case TEXT: runJob(this::textToPdf, toPrinter); break;
+            case WEB: printWeb(dest); break;
+            case IMAGE: runJob(this::imagesToPdf, dest); break;
+            case PDF: runJob(this::copyPdf, dest); break;
+            case TEXT: runJob(this::textToPdf, dest); break;
             default: break;
         }
     }
 
     private interface PdfMaker { File make() throws Exception; }
 
-    private void runJob(PdfMaker maker, boolean toPrinter) {
+    private void runJob(PdfMaker maker, Dest dest) {
         busy = true;
         setActionsEnabled(false);
         progress.setIndeterminate(true);
@@ -576,16 +690,25 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 File pdf = maker.make();
-                if (toPrinter) sendToPrinter(pdf); else savePdfFile(pdf);
+                deliver(pdf, dest);
             } catch (Exception e) {
                 fail("Gagal menyiapkan dokumen: " + e.getMessage());
             }
         }).start();
     }
 
-    private void sendToPrinter(File pdf) {
+    private void deliver(File pdf, Dest dest) {
+        switch (dest) {
+            case LOCAL: sendToPrinter(pdf, ipp()); break;
+            case ONLINE: sendToPrinter(pdf, ippOnline()); break;
+            case SAVE: savePdfFile(pdf, false); break;
+            case SHARE: savePdfFile(pdf, true); break;
+        }
+    }
+
+    private void sendToPrinter(File pdf, IppClient client) {
         runOnUiThread(() -> setStatus("Mengirim ke printer…"));
-        IppClient.Result r = ipp().printPdf(pdf, jobName, copies);
+        IppClient.Result r = client.printPdf(pdf, jobName, copies);
         runOnUiThread(() -> {
             busy = false;
             progress.setVisibility(View.GONE);
@@ -611,7 +734,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void printWeb(boolean toPrinter) {
+    private void printWeb(Dest dest) {
         if (webView == null) return;
         // Render the whole page by drawing the WebView onto A4 PDF pages.
         runJob(() -> {
@@ -682,10 +805,10 @@ public class MainActivity extends Activity {
             os.close();
             holder[0].close();
             return out;
-        }, toPrinter);
+        }, dest);
     }
 
-    private void savePdfFile(File pdf) {
+    private void savePdfFile(File pdf, boolean shareAfter) {
         runOnUiThread(() -> setStatus("Menyimpan PDF…"));
         try {
             String base = jobName == null ? "Cetak" : jobName;
@@ -720,6 +843,14 @@ public class MainActivity extends Activity {
                 setActionsEnabled(true);
                 setStatus("✅ PDF tersimpan di Download/Cetak/" + name);
                 toast("PDF tersimpan");
+                if (shareAfter) {
+                    Intent share = new Intent(Intent.ACTION_SEND);
+                    share.setType("application/pdf");
+                    share.putExtra(Intent.EXTRA_STREAM, uri);
+                    share.putExtra(Intent.EXTRA_SUBJECT, jobName);
+                    share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(share, "Bagikan PDF"));
+                }
             });
         } catch (Exception e) {
             fail("Gagal menyimpan PDF: " + e.getMessage());

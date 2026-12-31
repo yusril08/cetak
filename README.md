@@ -4,9 +4,12 @@ Aplikasi Android kecil yang menambahkan tombol **Cetak** ke menu berbagi.
 
 Bagikan situs web, foto, PDF, atau teks dari aplikasi apa pun → pilih **Cetak** → lalu:
 
-- **Cetak ke Printer** — mengirim dokumen lewat IPP ke printer online/jaringan
-  mana pun (CUPS maupun printer Wi-Fi IPP), atau
-- **Simpan PDF** — menyimpan hasilnya ke folder `Download/Cetak/`.
+- Tekan **Cetak**, lalu pilih tujuannya di menu yang muncul:
+  - **Printer lokal** — printer IPP/CUPS di jaringan Wi-Fi yang sama
+  - **Printer online** — printer IPP yang bisa diakses lewat internet
+    (termasuk `ipps://`), alamatnya diatur sekali di halaman utama
+  - **Simpan PDF** — menyimpan hasilnya ke folder `Download/Cetak/`
+  - **Bagikan PDF** — meneruskan PDF-nya ke aplikasi lain
 
 Untuk situs web, halaman dibuka di WebView (bisa digulir/login dulu), lalu
 di-render setinggi isi halaman penuh dan dibagi menjadi halaman-halaman A4,

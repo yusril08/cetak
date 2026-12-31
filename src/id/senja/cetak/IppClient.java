@@ -21,14 +21,16 @@ public class IppClient {
     private final String host;
     private final String path;   // e.g. printers/Epson-L3210 or ipp/print
     private final int port;
+    private final boolean tls;
 
-    public IppClient(String host, String queue, int port) {
+    public IppClient(String host, String queue, int port, boolean tls) {
         this.host = host;
         String q = queue == null ? "" : queue.trim();
         while (q.startsWith("/")) q = q.substring(1);
         if (q.isEmpty()) q = "ipp/print";
         this.path = q.contains("/") ? q : "printers/" + q;
-        this.port = port > 0 ? port : 631;
+        this.port = port > 0 ? port : (tls ? 443 : 631);
+        this.tls = tls;
     }
 
     private static void attr(ByteArrayOutputStream out, int tag, String name, String value) throws Exception {
@@ -59,7 +61,7 @@ public class IppClient {
         out.write(0x01);                                   // operation attributes
         attr(out, 0x47, "attributes-charset", "utf-8");
         attr(out, 0x48, "attributes-natural-language", "id");
-        attr(out, 0x45, "printer-uri", "ipp://" + host + ":" + port + "/" + path);
+        attr(out, 0x45, "printer-uri", (tls ? "ipps://" : "ipp://") + host + ":" + port + "/" + path);
         attr(out, 0x42, "requesting-user-name", "Muhammad");
         return out.toByteArray();
     }
@@ -67,7 +69,7 @@ public class IppClient {
     private Result post(byte[] ippHeader, File document) {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL("http://" + host + ":" + port + "/" + path);
+            URL url = new URL((tls ? "https://" : "http://") + host + ":" + port + "/" + path);
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(60000);
