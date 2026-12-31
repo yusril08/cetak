@@ -48,3 +48,5 @@ otomatis saat build pertama (`cetak.keystore`, tidak ikut di repo).
 - Situs yang butuh login mungkin tampil berbeda karena WebView aplikasi tidak
   membawa sesi login browser; login langsung di dalam aplikasi bila perlu.
 - Package: `id.senja.cetak`, minSdk 26, targetSdk 34.
+
+Font: Plus Jakarta Sans (SIL Open Font License 1.1), dibundel di `assets/fonts/`.

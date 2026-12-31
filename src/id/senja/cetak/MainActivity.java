@@ -120,8 +120,8 @@ public class MainActivity extends Activity {
         t.setText(text);
         t.setTextSize(size);
         t.setTextColor(color == Color.BLACK ? INK : color);
-        t.setLineSpacing(0, 1.15f);
-        if (size >= 16) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setLineSpacing(0, 1.2f);
+        t.setTypeface(font(size >= 16 ? 700 : 500));
         return t;
     }
 
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
         b.setText(text);
         b.setTextSize(15);
         b.setAllCaps(false);
-        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setTypeface(font(700));
         b.setStateListAnimator(null);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
             e.setPadding(dp(14), dp(12), dp(14), dp(12));
             e.setTextColor(INK);
             e.setHintTextColor(0xFF9AA0B4);
+            e.setTypeface(font(500));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = dp(6);
@@ -164,6 +165,19 @@ public class MainActivity extends Activity {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) styleInputs(g.getChildAt(i));
         }
+    }
+
+    private android.graphics.Typeface fontBase;
+    private android.graphics.Typeface font(int weight) {
+        if (fontBase == null) {
+            try { fontBase = android.graphics.Typeface.createFromAsset(
+                    getAssets(), "fonts/PlusJakartaSans.ttf"); }
+            catch (Exception e) { fontBase = android.graphics.Typeface.DEFAULT; }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 28)
+            return android.graphics.Typeface.create(fontBase, weight, false);
+        return android.graphics.Typeface.create(fontBase,
+                weight >= 600 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
     }
 
     private LinearLayout contentBox;
@@ -178,17 +192,21 @@ public class MainActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setBackground(gradient(0));
-        header.setPadding(dp(16), dp(12), dp(16), dp(12));
-        TextView title = label("🖨  Cetak", 20, Color.WHITE);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.setPadding(dp(20), dp(14), dp(20), dp(14));
+        TextView title = label("🖨  Cetak", 21, Color.WHITE);
+        title.setTypeface(font(800));
+        title.setLetterSpacing(0.01f);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         copiesView = label("1×", 16, Color.WHITE);
-        copiesView.setPadding(dp(8), 0, dp(8), 0);
+        copiesView.setPadding(dp(12), 0, dp(12), 0);
+        copiesView.setTypeface(font(700));
         Button minus = smallButton("−");
         Button plus = smallButton("+");
         minus.setOnClickListener(v -> { if (copies > 1) copies--; copiesView.setText(copies + "×"); });
         plus.setOnClickListener(v -> { if (copies < 20) copies++; copiesView.setText(copies + "×"); });
-        header.addView(label("Salinan", 13, 0xFFBBDEFB));
+        TextView copiesLabel = label("Salinan", 13, 0xFFE0E2FF);
+        copiesLabel.setPadding(0, 0, dp(12), 0);
+        header.addView(copiesLabel);
         header.addView(minus);
         header.addView(copiesView);
         header.addView(plus);
@@ -228,6 +246,7 @@ public class MainActivity extends Activity {
     private Button smallButton(String text) {
         Button b = new Button(this);
         b.setText(text);
+        b.setTypeface(font(700));
         b.setTextSize(18);
         b.setTextColor(Color.WHITE);
         b.setBackground(rounded(0x33FFFFFF, 12));
@@ -592,7 +611,29 @@ public class MainActivity extends Activity {
     private void discoverPrinters() {
         stopDiscovery();
         discoveryBox.removeAllViews();
-        discoveryBox.addView(label("Mencari printer IPP di jaringan… (10 detik)", 14, 0xFF37474F));
+        LinearLayout searching = new LinearLayout(this);
+        searching.setOrientation(LinearLayout.HORIZONTAL);
+        searching.setGravity(Gravity.CENTER_VERTICAL);
+        searching.setPadding(dp(4), dp(12), dp(4), dp(4));
+        ProgressBar spinner = new ProgressBar(this);
+        spinner.setIndeterminate(true);
+        searching.addView(spinner, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        final TextView searchingText = label("Mencari printer di jaringan Wi-Fi… 10", 14, 0xFF37474F);
+        searchingText.setPadding(dp(12), 0, 0, 0);
+        searching.addView(searchingText);
+        discoveryBox.addView(searching);
+        final long searchStart = System.currentTimeMillis();
+        final android.os.Handler ticker = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            long elapsed = System.currentTimeMillis() - searchStart;
+            int left = (int) Math.max(0, 10 - elapsed / 1000);
+            String dots = new String(new char[(int) ((elapsed / 350) % 4)]).replace("\0", ".");
+            searchingText.setText("Mencari printer di jaringan Wi-Fi" + dots + "  " + left);
+            if (elapsed < 10000 && searching.getParent() != null)
+                ticker.postDelayed(tick[0], 250);
+        };
+        ticker.post(tick[0]);
         nsdManager = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
         final java.util.Set<String> seen = new java.util.HashSet<>();
         discoveryListener = new android.net.nsd.NsdManager.DiscoveryListener() {
@@ -643,6 +684,7 @@ public class MainActivity extends Activity {
         }
         discoveryBox.postDelayed(() -> {
             stopDiscovery();
+            discoveryBox.removeView(searching);
             if (seen.isEmpty())
                 discoveryBox.addView(label("Tidak ada printer IPP ditemukan. "
                         + "Pastikan printer menyala dan satu Wi-Fi, atau isi alamatnya manual.",

@@ -14,6 +14,7 @@ rm -rf build && mkdir -p build/classes build/dex
 "$BT/aapt2" link -o build/unsigned.apk -I "$ANDROID_JAR" \
   --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
+  -A assets \
   build/res.zip
 find src -name '*.java' > build/sources.txt
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$ANDROID_JAR" \
