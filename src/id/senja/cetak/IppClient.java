@@ -19,11 +19,16 @@ public class IppClient {
     }
 
     private final String host;
-    private final String queue;
+    private final String path;   // e.g. printers/Epson-L3210 or ipp/print
+    private final int port;
 
-    public IppClient(String host, String queue) {
+    public IppClient(String host, String queue, int port) {
         this.host = host;
-        this.queue = queue;
+        String q = queue == null ? "" : queue.trim();
+        while (q.startsWith("/")) q = q.substring(1);
+        if (q.isEmpty()) q = "ipp/print";
+        this.path = q.contains("/") ? q : "printers/" + q;
+        this.port = port > 0 ? port : 631;
     }
 
     private static void attr(ByteArrayOutputStream out, int tag, String name, String value) throws Exception {
@@ -54,7 +59,7 @@ public class IppClient {
         out.write(0x01);                                   // operation attributes
         attr(out, 0x47, "attributes-charset", "utf-8");
         attr(out, 0x48, "attributes-natural-language", "id");
-        attr(out, 0x45, "printer-uri", "ipp://" + host + "/printers/" + queue);
+        attr(out, 0x45, "printer-uri", "ipp://" + host + ":" + port + "/" + path);
         attr(out, 0x42, "requesting-user-name", "Muhammad");
         return out.toByteArray();
     }
@@ -62,7 +67,7 @@ public class IppClient {
     private Result post(byte[] ippHeader, File document) {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL("http://" + host + ":631/printers/" + queue);
+            URL url = new URL("http://" + host + ":" + port + "/" + path);
             conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(60000);
@@ -99,8 +104,8 @@ public class IppClient {
             return new Result(false, "IPP error 0x" + Integer.toHexString(status));
         } catch (Exception e) {
             String m = e.getMessage();
-            return new Result(false, "Tidak bisa menghubungi printer di " + host
-                    + ". Pastikan HP tersambung Wi-Fi rumah dan STB menyala."
+            return new Result(false, "Tidak bisa menghubungi printer di " + host + ":" + port
+                    + ". Pastikan HP dan printer berada di jaringan yang sama dan printer menyala."
                     + (m != null ? " (" + m + ")" : ""));
         } finally {
             if (conn != null) conn.disconnect();

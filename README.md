@@ -4,8 +4,8 @@ Aplikasi Android kecil yang menambahkan tombol **Cetak** ke menu berbagi.
 
 Bagikan situs web, foto, PDF, atau teks dari aplikasi apa pun → pilih **Cetak** → lalu:
 
-- **Cetak ke Epson** — mengirim dokumen lewat IPP ke antrean CUPS
-  (bawaan: `Epson-L3210` di `192.168.1.21:631`, alamat bisa diubah di aplikasi), atau
+- **Cetak ke Printer** — mengirim dokumen lewat IPP ke printer online/jaringan
+  mana pun (CUPS maupun printer Wi-Fi IPP), atau
 - **Simpan PDF** — menyimpan hasilnya ke folder `Download/Cetak/`.
 
 Untuk situs web, halaman dibuka di WebView (bisa digulir/login dulu), lalu
@@ -17,6 +17,11 @@ jadi tidak kepotong sebatas yang tampil di layar.
 - Target berbagi untuk link situs web, teks, gambar (termasuk banyak gambar), dan PDF
 - Render situs web satu halaman penuh ke PDF A4 multi-halaman
 - Cetak langsung ke printer CUPS/IPP di jaringan lokal, tanpa layanan print Android
+- Pengaturan printer online: alamat IP/hostname, nama antrean/path IPP, dan port
+  bisa diubah di aplikasi (atau tempel alamat lengkap `ipp://host:631/printers/nama`),
+  jadi bisa dipakai orang lain dengan printer mereka sendiri
+- Tombol **Cari printer di jaringan Wi-Fi** untuk menemukan printer IPP
+  (`_ipp._tcp`) secara otomatis dan memilihnya sekali ketuk
 - Simpan sebagai PDF ke `Download/Cetak/`
 - Pilihan jumlah salinan
 - Alamat printer bisa diubah di aplikasi

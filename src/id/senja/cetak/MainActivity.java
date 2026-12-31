@@ -57,6 +57,11 @@ public class MainActivity extends Activity {
     private WebView webView;
     private EditText urlInput;
     private EditText hostInput;
+    private EditText queueInput;
+    private EditText portInput;
+    private LinearLayout discoveryBox;
+    private android.net.nsd.NsdManager nsdManager;
+    private android.net.nsd.NsdManager.DiscoveryListener discoveryListener;
     private TextView copiesView;
     private int copies = 1;
 
@@ -164,7 +169,7 @@ public class MainActivity extends Activity {
         saveLp.topMargin = dp(8);
         saveLp.rightMargin = dp(8);
         saveButton.setLayoutParams(saveLp);
-        printButton = button("Cetak ke Epson", true);
+        printButton = button("Cetak ke Printer", true);
         printButton.setOnClickListener(v -> onPrintClicked());
         LinearLayout.LayoutParams printLp = new LinearLayout.LayoutParams(0, dp(52), 1.4f);
         printLp.topMargin = dp(8);
@@ -230,20 +235,45 @@ public class MainActivity extends Activity {
         });
         box.addView(open);
 
-        TextView printerLabel = label("Alamat printer (STB)", 13, 0xFF607D8B);
-        printerLabel.setPadding(0, dp(20), 0, 0);
+        TextView printerLabel = label("Printer online (IPP/CUPS)", 17, Color.BLACK);
+        printerLabel.setPadding(0, dp(20), 0, dp(4));
         box.addView(printerLabel);
+        TextView printerHint = label("Isi alamat printer jaringanmu, atau cari otomatis. "
+                + "Contoh antrean CUPS: Epson-L3210. Printer Wi-Fi umumnya antrean ipp/print. "
+                + "Bisa juga tempel alamat lengkap ipp://192.168.1.21:631/printers/Epson-L3210 "
+                + "di kolom alamat.", 13, 0xFF607D8B);
+        box.addView(printerHint);
+
+        box.addView(fieldLabel("Alamat IP / hostname printer"));
         hostInput = new EditText(this);
         hostInput.setText(printerHost());
         hostInput.setSingleLine(true);
         box.addView(hostInput);
+
+        box.addView(fieldLabel("Nama antrean / path IPP"));
+        queueInput = new EditText(this);
+        queueInput.setText(printerQueue());
+        queueInput.setSingleLine(true);
+        box.addView(queueInput);
+
+        box.addView(fieldLabel("Port"));
+        portInput = new EditText(this);
+        portInput.setText(String.valueOf(printerPort()));
+        portInput.setSingleLine(true);
+        portInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        box.addView(portInput);
+
         Button saveHost = button("Simpan & cek printer", false);
-        saveHost.setOnClickListener(v -> {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString("host", hostInput.getText().toString().trim()).apply();
-            checkPrinter();
-        });
+        saveHost.setOnClickListener(v -> { savePrinterSettings(); checkPrinter(); });
         box.addView(saveHost);
+
+        Button discover = button("Cari printer di jaringan Wi-Fi", false);
+        discover.setOnClickListener(v -> discoverPrinters());
+        box.addView(discover);
+
+        discoveryBox = new LinearLayout(this);
+        discoveryBox.setOrientation(LinearLayout.VERTICAL);
+        box.addView(discoveryBox);
 
         scroll.addView(box);
         contentBox.addView(scroll, new LinearLayout.LayoutParams(
@@ -399,18 +429,124 @@ public class MainActivity extends Activity {
 
     // ---------- Printing ----------
 
+    private TextView fieldLabel(String text) {
+        TextView t = label(text, 13, 0xFF607D8B);
+        t.setPadding(0, dp(12), 0, 0);
+        return t;
+    }
+
     private String printerHost() {
         return getSharedPreferences(PREFS, MODE_PRIVATE).getString("host", "192.168.1.21");
     }
 
-    private IppClient ipp() { return new IppClient(printerHost(), "Epson-L3210"); }
+    private String printerQueue() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getString("queue", "Epson-L3210");
+    }
+
+    private int printerPort() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getInt("port", 631);
+    }
+
+    private void savePrinterSettings() {
+        String host = hostInput.getText().toString().trim();
+        String queue = queueInput.getText().toString().trim();
+        int port = 631;
+        try { port = Integer.parseInt(portInput.getText().toString().trim()); }
+        catch (Exception ignored) {}
+        // Allow pasting a full ipp://host:port/path address into the host field.
+        if (host.contains("://")) {
+            try {
+                Uri u = Uri.parse(host);
+                if (u.getHost() != null) host = u.getHost();
+                if (u.getPort() > 0) port = u.getPort();
+                String path = u.getPath();
+                if (path != null && path.length() > 1) queue = path.substring(1);
+            } catch (Exception ignored) {}
+            hostInput.setText(host);
+            queueInput.setText(queue);
+            portInput.setText(String.valueOf(port));
+        }
+        if (queue.isEmpty()) queue = "ipp/print";
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString("host", host).putString("queue", queue).putInt("port", port).apply();
+    }
+
+    private IppClient ipp() { return new IppClient(printerHost(), printerQueue(), printerPort()); }
+
+    private void discoverPrinters() {
+        stopDiscovery();
+        discoveryBox.removeAllViews();
+        discoveryBox.addView(label("Mencari printer IPP di jaringan… (10 detik)", 14, 0xFF37474F));
+        nsdManager = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        discoveryListener = new android.net.nsd.NsdManager.DiscoveryListener() {
+            @Override public void onDiscoveryStarted(String type) {}
+            @Override public void onDiscoveryStopped(String type) {}
+            @Override public void onStartDiscoveryFailed(String type, int code) {
+                runOnUiThread(() -> discoveryBox.addView(
+                        label("Pencarian gagal dimulai (" + code + ")", 14, 0xFFB71C1C)));
+            }
+            @Override public void onStopDiscoveryFailed(String type, int code) {}
+            @Override public void onServiceLost(android.net.nsd.NsdServiceInfo info) {}
+            @Override public void onServiceFound(android.net.nsd.NsdServiceInfo info) {
+                nsdManager.resolveService(info, new android.net.nsd.NsdManager.ResolveListener() {
+                    @Override public void onResolveFailed(android.net.nsd.NsdServiceInfo i, int code) {}
+                    @Override public void onServiceResolved(android.net.nsd.NsdServiceInfo i) {
+                        String host = i.getHost() != null ? i.getHost().getHostAddress() : "";
+                        int port = i.getPort();
+                        String rp = "ipp/print";
+                        java.util.Map<String, byte[]> attrs = i.getAttributes();
+                        if (attrs != null && attrs.containsKey("rp") && attrs.get("rp") != null)
+                            rp = new String(attrs.get("rp"), java.nio.charset.StandardCharsets.UTF_8);
+                        String key = host + ":" + port + "/" + rp;
+                        if (host.isEmpty() || !seen.add(key)) return;
+                        final String fHost = host, fRp = rp;
+                        final int fPort = port;
+                        runOnUiThread(() -> {
+                            Button b = button("🖨 " + i.getServiceName() + "\n" + key, false);
+                            b.setOnClickListener(v -> {
+                                hostInput.setText(fHost);
+                                queueInput.setText(fRp);
+                                portInput.setText(String.valueOf(fPort));
+                                savePrinterSettings();
+                                checkPrinter();
+                                toast("Printer dipilih");
+                            });
+                            discoveryBox.addView(b);
+                        });
+                    }
+                });
+            }
+        };
+        try {
+            nsdManager.discoverServices("_ipp._tcp",
+                    android.net.nsd.NsdManager.PROTOCOL_DNS_SD, discoveryListener);
+        } catch (Exception e) {
+            discoveryBox.addView(label("Pencarian gagal: " + e.getMessage(), 14, 0xFFB71C1C));
+            return;
+        }
+        discoveryBox.postDelayed(() -> {
+            stopDiscovery();
+            if (seen.isEmpty())
+                discoveryBox.addView(label("Tidak ada printer IPP ditemukan. "
+                        + "Pastikan printer menyala dan satu Wi-Fi, atau isi alamatnya manual.",
+                        14, 0xFF37474F));
+        }, 10000);
+    }
+
+    private void stopDiscovery() {
+        if (nsdManager != null && discoveryListener != null) {
+            try { nsdManager.stopServiceDiscovery(discoveryListener); } catch (Exception ignored) {}
+        }
+        discoveryListener = null;
+    }
 
     private void checkPrinter() {
         setStatus("Mengecek printer…");
         new Thread(() -> {
             IppClient.Result r = ipp().checkPrinter();
             runOnUiThread(() -> setStatus(r.ok
-                    ? "🟢 Epson L3210 siap di " + printerHost()
+                    ? "🟢 Printer siap: " + printerQueue() + " di " + printerHost() + ":" + printerPort()
                     : "🔴 " + r.message));
         }).start();
     }
@@ -456,7 +592,7 @@ public class MainActivity extends Activity {
             progress.setIndeterminate(false);
             setActionsEnabled(true);
             if (r.ok) {
-                setStatus("✅ Terkirim ke Epson L3210 (" + copies + " salinan).");
+                setStatus("✅ Terkirim ke printer (" + copies + " salinan).");
                 toast("Mencetak…");
             } else {
                 setStatus("🔴 " + r.message);
@@ -702,6 +838,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopDiscovery();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
