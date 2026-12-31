@@ -16,6 +16,8 @@ jobs:
           APK="release/Cetak-${GITHUB_REF_NAME}.apk"
           gh release create "$GITHUB_REF_NAME" "$APK" \
             --title "Cetak $GITHUB_REF_NAME" \
-            --notes "Cetak dari menu berbagi Android: situs web, foto, PDF, dan teks ke printer lokal/online (IPP), simpan PDF, atau bagikan PDF.
+            --notes "![Layar Cetak](https://raw.githubusercontent.com/yusril08/cetak/main/docs/screenshot-share.jpg) ![Menu tujuan](https://raw.githubusercontent.com/yusril08/cetak/main/docs/screenshot-menu.jpg)
+
+          Cetak dari menu berbagi Android: situs web, foto, PDF, dan teks ke printer lokal/online (IPP), simpan PDF, atau bagikan PDF.
 
           Install: unduh APK di bawah, lalu buka untuk memasang. Atur printer di halaman utama aplikasi atau cari printer di jaringan Wi-Fi."

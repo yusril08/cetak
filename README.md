@@ -1,5 +1,10 @@
 # Cetak
 
+<p>
+  <img src="docs/screenshot-share.jpg" width="270" alt="Layar Cetak setelah berbagi situs web">
+  <img src="docs/screenshot-menu.jpg" width="270" alt="Menu Cetak ke mana?">
+</p>
+
 Aplikasi Android kecil yang menambahkan tombol **Cetak** ke menu berbagi.
 
 Bagikan situs web, foto, PDF, atau teks dari aplikasi apa pun → pilih **Cetak** → lalu:
